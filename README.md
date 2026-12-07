@@ -1,5 +1,23 @@
 # OopsBook
 
+## Common development commands
+
+On macOS and Linux, install Make and the prerequisites listed below, then run `make setup`
+from the repository root. Start the services in separate terminals with
+`make backend` and `make frontend`. Use `make help` to list all commands.
+
+- `make test`: run backend and frontend tests.
+- `make coverage`: run tests and write HTML reports to `backend/htmlcov/` and
+  `frontend/coverage/`, as well as a terminal summary.
+- `make lint`: check backend and frontend code.
+- `make build`: build the frontend.
+- `make check`: run tests, lint, and the frontend build.
+- `make clean`: remove build, coverage, and tool cache outputs; it does not
+  remove the database or installed dependencies.
+
+The commands below are the underlying alternatives when running a single
+service or check manually.
+
 ## Backend
 
 Requires Python 3.10 or later.

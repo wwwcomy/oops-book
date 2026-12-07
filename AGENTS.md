@@ -48,10 +48,12 @@ assume a planned feature is implemented.
 ## Validation
 
 Run the relevant checks from the repository root; add focused tests for new or
-changed behavior:
+changed behavior. `make check` runs tests, lint, and the frontend build;
+`make coverage` generates both coverage reports. Individual checks are:
 
 ```sh
 (cd backend && .venv/bin/python -m pytest -q)
+(cd backend && .venv/bin/python -m ruff check app tests)
 (cd frontend && npm test)
 (cd frontend && npm run lint)
 (cd frontend && npm run build)
