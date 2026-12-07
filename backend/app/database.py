@@ -8,4 +8,43 @@ DEFAULT_DATABASE_PATH = Path(__file__).resolve().parents[1] / "data" / "oopsbook
 def connect() -> sqlite3.Connection:
     path = Path(os.environ.get("OOPSBOOK_DATABASE_PATH", str(DEFAULT_DATABASE_PATH)))
     path.parent.mkdir(parents=True, exist_ok=True)
-    return sqlite3.connect(path)
+    connection = sqlite3.connect(path)
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
+
+
+def connect_initialized() -> sqlite3.Connection:
+    connection = connect()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version == 0:
+            connection.execute(
+                """
+                CREATE TABLE users (
+                    id INTEGER PRIMARY KEY,
+                    email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK (role IN ('parent', 'student', 'administrator')),
+                    created_at REAL NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE TABLE sessions (
+                    token_hash TEXT PRIMARY KEY,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    created_at REAL NOT NULL,
+                    last_activity REAL NOT NULL
+                )
+                """
+            )
+            connection.execute("PRAGMA user_version = 1")
+        elif version != 1:
+            raise RuntimeError(f"Unsupported database schema version: {version}")
+        connection.commit()
+        return connection
+    except Exception:
+        connection.close()
+        raise
