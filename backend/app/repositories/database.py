@@ -19,6 +19,35 @@ def begin_immediate(connection: sqlite3.Connection) -> None:
     connection.execute("BEGIN IMMEDIATE")
 
 
+def initialize_catalog(connection: sqlite3.Connection) -> None:
+    connection.execute("CREATE TABLE grades (number INTEGER PRIMARY KEY)")
+    connection.execute("CREATE TABLE subjects (code TEXT PRIMARY KEY)")
+    connection.execute(
+        """
+        CREATE TABLE grade_subjects (
+            grade_number INTEGER NOT NULL REFERENCES grades(number),
+            subject_code TEXT NOT NULL REFERENCES subjects(code),
+            PRIMARY KEY (grade_number, subject_code)
+        )
+        """
+    )
+    subjects = ("chinese", "math", "english", "physics", "chemistry", "biology", "history", "geography")
+    connection.executemany("INSERT INTO grades (number) VALUES (?)", ((n,) for n in range(1, 13)))
+    connection.executemany("INSERT INTO subjects (code) VALUES (?)", ((code,) for code in subjects))
+    for grade in range(1, 13):
+        codes = ["chinese", "math", "english"]
+        if grade >= 7:
+            codes.extend(("biology", "history", "geography"))
+        if grade >= 8:
+            codes.append("physics")
+        if grade >= 9:
+            codes.append("chemistry")
+        connection.executemany(
+            "INSERT INTO grade_subjects (grade_number, subject_code) VALUES (?, ?)",
+            ((grade, code) for code in codes),
+        )
+
+
 def connect_initialized() -> sqlite3.Connection:
     connection = connect()
     try:
@@ -47,7 +76,11 @@ def connect_initialized() -> sqlite3.Connection:
                 """
             )
             connection.execute("PRAGMA user_version = 1")
-        elif version != 1:
+            version = 1
+        if version == 1:
+            initialize_catalog(connection)
+            connection.execute("PRAGMA user_version = 2")
+        elif version != 2:
             raise RuntimeError(f"Unsupported database schema version: {version}")
         connection.commit()
         return connection

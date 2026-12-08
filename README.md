@@ -48,6 +48,14 @@ Run backend tests from `backend/`:
 
 The database connection defaults to `backend/data/oopsbook.sqlite3`. Set `OOPSBOOK_DATABASE_PATH` to use another file. The database is created only when the connection is explicitly opened, not on application startup or health checks. Local database files in the default data directory are not tracked by Git.
 
+Database initialization lazily upgrades version 1 to version 2 and installs
+the shared grade and subject catalog in a transaction; existing accounts and
+sessions are preserved. Before upgrading, make a private, consistent SQLite
+backup (for example, using SQLite's backup API, or after stopping all database
+writers). To return to code that only supports version 1, stop the application
+and restore the pre-upgrade backup. Restoring it discards account and session
+changes made since that backup.
+
 ### Authentication API
 
 The frontend and API must use the same public origin. In the default development
@@ -78,6 +86,16 @@ An incorrect email or password returns a generic login error. A duplicate
 registration returns HTTP 409, invalid registration HTTP 422, and an
 unauthenticated session check HTTP 401. Keep the configured database and its
 backups private.
+
+### Catalog API
+
+`GET /api/catalog` requires a valid session cookie and returns a JSON object
+with a `grades` array ordered by grade number. Each grade has a `number` and a
+`subjects` array of stable subject codes, for example
+`{"number":1,"subjects":["chinese","english","math"]}`. The catalog is shared
+across accounts and cannot be edited through the API. A missing, expired, or
+revoked session returns HTTP 401. Reading the catalog does not renew a session;
+the frontend uses the protected session endpoint for renewal.
 
 ### Local account operations
 

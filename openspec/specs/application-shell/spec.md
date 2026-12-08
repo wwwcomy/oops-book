@@ -13,7 +13,7 @@ require an authenticated session.
 
 #### Scenario: Open either entry point
 - **WHEN** a signed-in user opens the practice or management entry point directly
-- **THEN** the application displays the corresponding placeholder interface and navigation to the other entry point
+- **THEN** the application displays the corresponding interface with grade and subject catalog browsing and navigation to the other entry point
 
 #### Scenario: Open either entry point without a session
 - **WHEN** an unauthenticated user opens the practice or management entry point directly

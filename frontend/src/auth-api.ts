@@ -26,3 +26,21 @@ export async function readAccount(response: Response): Promise<Account> {
   }
   return { id: body.id, email: body.email, role: body.role }
 }
+
+export async function isNotAuthenticated(response: Response): Promise<boolean> {
+  if (response.status !== 401) return false
+  const body: unknown = await response.json()
+  if (
+    typeof body !== 'object' || body === null ||
+    !('detail' in body) || body.detail !== 'Not authenticated'
+  ) {
+    throw new Error('Unexpected unauthenticated response')
+  }
+  return true
+}
+
+export async function readSession(response: Response): Promise<Account | null> {
+  if (await isNotAuthenticated(response)) return null
+  if (!response.ok) throw new Error('Session request failed')
+  return readAccount(response)
+}

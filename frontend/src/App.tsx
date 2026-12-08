@@ -1,11 +1,12 @@
-import { Button as AdminButton, Form, Input } from 'antd'
-import { useEffect, useState } from 'react'
+import { Button as AdminButton } from 'antd'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { AuthForm } from './AuthForm'
-import { authRequest, readAccount } from './auth-api'
+import { authRequest, readSession } from './auth-api'
 import type { Account } from './auth-api'
+import { CatalogBrowser } from './CatalogBrowser'
 import { HealthStatus } from './HealthStatus'
 
 type SessionState =
@@ -14,13 +15,19 @@ type SessionState =
   | { status: 'signed-in'; account: Account }
   | { status: 'error' }
 
-function Practice({ onLogout }: { onLogout: () => void }) {
+type AreaProps = {
+  onLogout: () => void
+  onSignedOut: () => void
+  onSessionError: () => void
+}
+
+function Practice({ onLogout, onSignedOut, onSessionError }: AreaProps) {
   const { t } = useTranslation()
 
   return (
     <main>
       <h1>{t('practice')}</h1>
-      <p>{t('practicePlaceholder')}</p>
+      <CatalogBrowser area="practice" onSignedOut={onSignedOut} onSessionError={onSessionError} />
       <HealthStatus />
       <Button asChild>
         <Link to="/admin">{t('management')}</Link>
@@ -30,20 +37,14 @@ function Practice({ onLogout }: { onLogout: () => void }) {
   )
 }
 
-function Admin({ onLogout }: { onLogout: () => void }) {
+function Admin({ onLogout, onSignedOut, onSessionError }: AreaProps) {
   const { t } = useTranslation()
 
   return (
     <main>
       <h1>{t('management')}</h1>
-      <p>{t('managementPlaceholder')}</p>
+      <CatalogBrowser area="admin" onSignedOut={onSignedOut} onSessionError={onSessionError} />
       <HealthStatus />
-      <Form layout="vertical">
-        <Form.Item label={t('exampleField')}>
-          <Input disabled placeholder={t('unavailable')} />
-        </Form.Item>
-        <AdminButton type="primary" disabled>{t('unavailable')}</AdminButton>
-      </Form>
       <Link to="/practice">{t('practice')}</Link>
       <AdminButton onClick={onLogout}>{t('logout')}</AdminButton>
     </main>
@@ -57,6 +58,8 @@ export default function App() {
   const [session, setSession] = useState<SessionState>({ status: 'checking' })
   const [retry, setRetry] = useState(0)
   const [logoutError, setLogoutError] = useState(false)
+  const onSignedOut = useCallback(() => setSession({ status: 'signed-out' }), [])
+  const onSessionError = useCallback(() => setSession({ status: 'error' }), [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -64,17 +67,10 @@ export default function App() {
       setSession({ status: 'checking' })
       try {
         const response = await authRequest('session', {}, controller.signal)
-        if (response.status === 401) {
-          const body: unknown = await response.json()
-          if (typeof body !== 'object' || body === null || !('detail' in body) || body.detail !== 'Not authenticated') {
-            throw new Error('Unexpected unauthenticated response')
-          }
-          if (!controller.signal.aborted) setSession({ status: 'signed-out' })
-          return
+        const account = await readSession(response)
+        if (!controller.signal.aborted) {
+          setSession(account === null ? { status: 'signed-out' } : { status: 'signed-in', account })
         }
-        if (!response.ok) throw new Error('Session request failed')
-        const account = await readAccount(response)
-        if (!controller.signal.aborted) setSession({ status: 'signed-in', account })
       } catch {
         if (!controller.signal.aborted) setSession({ status: 'error' })
       }
@@ -129,8 +125,8 @@ export default function App() {
       {logoutError && <p role="alert">{t('logoutError')}</p>}
       <Routes>
         <Route path="/" element={<Navigate to="/practice" replace />} />
-        <Route path="/practice" element={<Practice onLogout={() => void logout()} />} />
-        <Route path="/admin" element={<Admin onLogout={() => void logout()} />} />
+        <Route path="/practice" element={<Practice onLogout={() => void logout()} onSignedOut={onSignedOut} onSessionError={onSessionError} />} />
+        <Route path="/admin" element={<Admin onLogout={() => void logout()} onSignedOut={onSignedOut} onSessionError={onSessionError} />} />
         <Route path="*" element={<Navigate to="/practice" replace />} />
       </Routes>
     </>
