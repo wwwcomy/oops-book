@@ -6,8 +6,10 @@ import dns.resolver
 import pytest
 from email_validator import EmailNotValidError
 
-from app.credentials import Role, hash_password, normalize_email, verify_password
-from app.database import connect_initialized
+from app.core.security import hash_password, verify_password
+from app.models.account import Role
+from app.repositories.database import connect_initialized
+from app.utils.validation import normalize_email
 
 
 def test_email_normalization_without_dns(monkeypatch: pytest.MonkeyPatch) -> None:

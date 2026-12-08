@@ -11,8 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.account_admin import main, reset_password
-from app.database import connect_initialized
 from app.main import app
+from app.repositories.database import connect_initialized
 
 ORIGIN = "http://127.0.0.1:5173"
 

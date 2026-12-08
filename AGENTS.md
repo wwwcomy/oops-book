@@ -45,6 +45,24 @@ assume a planned feature is implemented.
   documentation and tests. Surface errors rather than silently treating them as
   success.
 
+## Backend structure
+
+Organize backend code by technical responsibility under `backend/app/`:
+
+- `api/`: HTTP routers, request dependencies, and cookie handling.
+- `schemas/`: API request and response models.
+- `services/`: business operations and transaction coordination.
+- `repositories/`: database connections, initialization, and queries.
+- `models/`: domain types; `core/`: shared configuration and security;
+  `utils/`: reusable helpers that do not belong to a specific layer.
+
+Keep application and CLI entry points small. Put SQL in repositories and
+business rules in services, not in HTTP handlers or generic utilities. Preserve
+transaction boundaries across related repository operations. Use existing
+layers when adding features; do not create empty packages in anticipation of
+future work. A self-contained business package may be appropriate when its
+complexity justifies it, but is not the default organization.
+
 ## Validation
 
 Run the relevant checks from the repository root; add focused tests for new or

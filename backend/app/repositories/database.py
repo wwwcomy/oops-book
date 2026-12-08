@@ -1,8 +1,10 @@
 import os
 import sqlite3
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from pathlib import Path
 
-DEFAULT_DATABASE_PATH = Path(__file__).resolve().parents[1] / "data" / "oopsbook.sqlite3"
+DEFAULT_DATABASE_PATH = Path(__file__).resolve().parents[2] / "data" / "oopsbook.sqlite3"
 
 
 def connect() -> sqlite3.Connection:
@@ -13,10 +15,14 @@ def connect() -> sqlite3.Connection:
     return connection
 
 
+def begin_immediate(connection: sqlite3.Connection) -> None:
+    connection.execute("BEGIN IMMEDIATE")
+
+
 def connect_initialized() -> sqlite3.Connection:
     connection = connect()
     try:
-        connection.execute("BEGIN IMMEDIATE")
+        begin_immediate(connection)
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         if version == 0:
             connection.execute(
@@ -48,3 +54,11 @@ def connect_initialized() -> sqlite3.Connection:
     except Exception:
         connection.close()
         raise
+
+
+@contextmanager
+def transaction(*, immediate: bool = False) -> Iterator[sqlite3.Connection]:
+    with closing(connect_initialized()) as connection, connection:
+        if immediate:
+            begin_immediate(connection)
+        yield connection

@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.auth import ABSOLUTE_SECONDS, IDLE_SECONDS
-from app.database import connect_initialized
 from app.main import app
+from app.repositories.database import connect_initialized
+from app.services.auth import ABSOLUTE_SECONDS, IDLE_SECONDS
 
 ORIGIN = "http://127.0.0.1:5173"
 
@@ -44,6 +44,26 @@ def test_duplicate_registration_does_not_replace_account(client: TestClient) -> 
     with closing(connect_initialized()) as connection:
         assert connection.execute("SELECT count(*) FROM users").fetchone()[0] == 1
         assert connection.execute("SELECT count(*) FROM sessions").fetchone()[0] == 1
+
+
+def test_unrelated_registration_integrity_error_is_not_reported_as_duplicate(
+    client: TestClient,
+) -> None:
+    with closing(connect_initialized()) as connection, connection:
+        connection.execute(
+            """
+            CREATE TRIGGER prevent_registration BEFORE INSERT ON users
+            BEGIN SELECT RAISE(ABORT, 'storage constraint failed'); END
+            """
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="storage constraint failed"):
+        client.post(
+            "/api/auth/register",
+            json={"email": "user@example.com", "password": "password123", "role": "student"},
+        )
+    with closing(connect_initialized()) as connection:
+        assert connection.execute("SELECT count(*) FROM users").fetchone()[0] == 0
+        assert connection.execute("SELECT count(*) FROM sessions").fetchone()[0] == 0
 
 
 @pytest.mark.parametrize(
@@ -88,14 +108,15 @@ def test_login_uses_generic_errors_and_creates_session(client: TestClient) -> No
     assert client.cookies.get("oopsbook_session")
 
 
+@pytest.mark.parametrize("error_type", [sqlite3.OperationalError, sqlite3.IntegrityError])
 def test_registration_rolls_back_if_session_creation_fails(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, error_type: type[sqlite3.Error]
 ) -> None:
     def fail_session(*args: object) -> tuple[str, float]:
-        raise sqlite3.OperationalError("session storage failed")
+        raise error_type("session storage failed")
 
-    monkeypatch.setattr("app.auth._create_session", fail_session)
-    with pytest.raises(sqlite3.OperationalError, match="session storage failed"):
+    monkeypatch.setattr("app.services.auth._create_session", fail_session)
+    with pytest.raises(error_type, match="session storage failed"):
         client.post(
             "/api/auth/register",
             json={"email": "user@example.com", "password": "password123", "role": "student"},
@@ -139,7 +160,7 @@ def test_session_renews_until_absolute_limit(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     now = [1_700_000_000.0]
-    monkeypatch.setattr("app.auth.current_time", lambda: now[0])
+    monkeypatch.setattr("app.services.auth.current_time", lambda: now[0])
     register(client)
     for day in (29, 58, 87, 116, 145, 174):
         now[0] = 1_700_000_000.0 + day * 86400
@@ -154,7 +175,7 @@ def test_session_expires_at_exact_inactivity_boundary(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     now = [1_700_000_000.0]
-    monkeypatch.setattr("app.auth.current_time", lambda: now[0])
+    monkeypatch.setattr("app.services.auth.current_time", lambda: now[0])
     register(client)
     now[0] += IDLE_SECONDS
     assert client.post("/api/auth/session", json={}).status_code == 401

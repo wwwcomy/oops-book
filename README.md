@@ -22,6 +22,15 @@ service or check manually.
 
 Requires Python 3.10 or later.
 
+Backend code in `backend/app/` is organized by technical responsibility:
+`api/` contains HTTP routers, dependencies, and cookie handling; `schemas/`
+contains API request models; `services/` contains business operations;
+`repositories/` contains SQLite access; `models/` contains domain types;
+`core/` contains configuration and security helpers; and `utils/` contains
+general validation helpers. Services coordinate transactions spanning
+repository operations. The application and local account CLI entry points
+remain at the package root.
+
 ```sh
 cd backend
 python3 -m venv .venv

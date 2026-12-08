@@ -1,21 +1,9 @@
-from enum import Enum
+import hashlib
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from email_validator import validate_email
-
-
-class Role(str, Enum):
-    PARENT = "parent"
-    STUDENT = "student"
-    ADMINISTRATOR = "administrator"
-
 
 _hasher = PasswordHasher()
-
-
-def normalize_email(email: str) -> str:
-    return validate_email(email, check_deliverability=False).normalized.casefold()
 
 
 def hash_password(password: str) -> str:
@@ -29,3 +17,7 @@ def verify_password(password_hash: str, password: str) -> bool:
         return _hasher.verify(password_hash, password)
     except VerifyMismatchError:
         return False
+
+
+def session_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("ascii")).hexdigest()

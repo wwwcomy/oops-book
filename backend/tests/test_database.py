@@ -6,8 +6,16 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.database import connect, connect_initialized
 from app.main import app
+from app.repositories.database import (
+    DEFAULT_DATABASE_PATH,
+    connect,
+    connect_initialized,
+)
+
+
+def test_default_database_path_remains_in_backend_data() -> None:
+    assert DEFAULT_DATABASE_PATH == Path(__file__).resolve().parents[1] / "data" / "oopsbook.sqlite3"
 
 
 def test_connect_uses_configured_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

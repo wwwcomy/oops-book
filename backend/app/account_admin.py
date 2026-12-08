@@ -2,35 +2,8 @@ import argparse
 import getpass
 import sqlite3
 import sys
-from contextlib import closing
 
-from app.credentials import Role, hash_password, normalize_email
-from app.database import connect_initialized
-
-
-def assign_admin(email: str) -> None:
-    email = normalize_email(email)
-    with closing(connect_initialized()) as connection, connection:
-        cursor = connection.execute(
-            "UPDATE users SET role = ? WHERE email = ?", (Role.ADMINISTRATOR.value, email)
-        )
-        if cursor.rowcount != 1:
-            raise ValueError("Account not found")
-
-
-def reset_password(email: str, password: str) -> None:
-    email = normalize_email(email)
-    password_hash = hash_password(password)
-    with closing(connect_initialized()) as connection, connection:
-        cursor = connection.execute(
-            "UPDATE users SET password_hash = ? WHERE email = ?", (password_hash, email)
-        )
-        if cursor.rowcount != 1:
-            raise ValueError("Account not found")
-        connection.execute(
-            "DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = ?)",
-            (email,),
-        )
+from app.services.auth import assign_admin, reset_password
 
 
 def main() -> int:
