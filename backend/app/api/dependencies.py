@@ -13,11 +13,11 @@ def require_same_origin(request: Request) -> None:
         raise HTTPException(status_code=415, detail="JSON content type required")
 
 
-def require_session(request: Request) -> None:
+def require_session(request: Request) -> int:
     token = cookie_token(request)
     if token is None:
         raise HTTPException(status_code=401, detail="Not authenticated")
     try:
-        auth_service.validate_session(token)
+        return auth_service.validate_session(token)
     except auth_service.NotAuthenticatedError as exc:
         raise HTTPException(status_code=401, detail="Not authenticated") from exc

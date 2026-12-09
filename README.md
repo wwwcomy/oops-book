@@ -48,13 +48,16 @@ Run backend tests from `backend/`:
 
 The database connection defaults to `backend/data/oopsbook.sqlite3`. Set `OOPSBOOK_DATABASE_PATH` to use another file. The database is created only when the connection is explicitly opened, not on application startup or health checks. Local database files in the default data directory are not tracked by Git.
 
-Database initialization lazily upgrades version 1 to version 2 and installs
-the shared grade and subject catalog in a transaction; existing accounts and
-sessions are preserved. Before upgrading, make a private, consistent SQLite
-backup (for example, using SQLite's backup API, or after stopping all database
-writers). To return to code that only supports version 1, stop the application
-and restore the pre-upgrade backup. Restoring it discards account and session
-changes made since that backup.
+Database initialization lazily upgrades version 1 or 2 to version 3 in a
+transaction, preserving the shared catalog, accounts, and sessions. Before
+upgrading, make a private, consistent SQLite backup (for example, using
+SQLite's backup API, or after stopping all database writers). To return to code
+that only supports an older schema, stop the application and restore the
+pre-upgrade backup. Restoring it discards data changes made since that backup.
+
+The mistake schema retains logically deleted records rather than physically
+erasing them, including after the recycle period expires. Protect the database
+and its backups accordingly; local database access can reveal retained data.
 
 ### Authentication API
 
@@ -96,6 +99,62 @@ with a `grades` array ordered by grade number. Each grade has a `number` and a
 across accounts and cannot be edited through the API. A missing, expired, or
 revoked session returns HTTP 401. Reading the catalog does not renew a session;
 the frontend uses the protected session endpoint for renewal.
+
+### Mistake API
+
+All mistake endpoints require a valid session and operate only on that
+account's records, including for administrators. Reads do not renew the
+session. Mutations require the configured `Origin` and
+`Content-Type: application/json`; send `{}` for actions without other input.
+
+- `GET /api/mistakes?grade_number=1&subject_code=math`: list active records
+  for a classification. Each summary contains `id`, `grade_number`,
+  `subject_code`, `question`, `question_type`, and `deleted_at` (null for
+  active records); answers are omitted.
+- `GET /api/mistakes/{id}`: return an active record with its content.
+- `POST /api/mistakes`: create a record; returns the detail with HTTP 201.
+- `PUT /api/mistakes/{id}`: replace the record's editable fields.
+- `POST /api/mistakes/{id}/recycle`: move an active record to the bin.
+- `GET /api/mistakes/recycle-bin`: list the current account's unexpired
+  recycled summaries, with `deleted_at` as Unix seconds.
+- `POST /api/mistakes/{id}/restore`: restore a recycled record.
+- `POST /api/mistakes/{id}/permanent-delete`: permanently delete a recycled
+  record early. The three action endpoints return HTTP 204 on success.
+
+For example, creation or replacement accepts:
+
+```json
+{
+  "grade_number": 1,
+  "subject_code": "math",
+  "question": "What is 2 + 2?",
+  "content": {"type": "short-answer", "answer": "4", "original_answer": "5"},
+  "explanation": "Add the two numbers.",
+  "source": "Worksheet"
+}
+```
+
+`explanation`, `source`, and `original_answer` are optional. `content` uses
+one of these shapes:
+
+- `single-choice` or `multiple-choice`: `options` is an array of at least two
+  `{"id":"a","text":"..."}` objects and `correct_option_ids` contains
+  respectively exactly one or at least one distinct option ID. The optional
+  `original_answer` is free text.
+- `true-false`: `answer` is a boolean, with optional `original_answer`.
+- `fill-blank`: `blanks` is a nonempty ordered array of
+  `{"answer":"...","original_answer":"..."}` objects; each original answer
+  is optional.
+- `short-answer`, `translation`, or `correction`: `answer` is required text,
+  with optional `original_answer`. For correction, use the complete corrected
+  text as the answer.
+
+An invalid body or grade-subject combination returns HTTP 422; missing sessions
+return 401, and unavailable or other accounts' records return 404. A recycled
+record can be restored strictly before 30 days have elapsed; at the boundary it
+is no longer visible or restorable, even if the application was offline.
+Permanent deletion is logical only: records remain in the database, and there
+is no operator recovery tool or physical erasure in this version.
 
 ### Local account operations
 
@@ -143,6 +202,24 @@ who visit it directly see an access-denied message. Administrators can use
 both areas. Both entry pages display whether the backend service responds. An
 unavailable backend prevents the application from confirming the login
 session. Health status does not check the database.
+
+In Practice, select a grade and subject to browse your own mistakes, then use
+**Add mistake** to enter a question and its reference answer. Open a question
+to see its answers, edit its content or classification, or move it to the
+recycle bin. The list does not show answers. The form supports seven question
+types; for fill-in questions, write the blanks in the question and enter
+answers from left to right. Text in any language is preserved. Changing a
+question type requires confirmation before incompatible fields are cleared.
+
+The personal **Recycle bin** spans all grades and subjects. Records can be
+restored for strictly less than 30 days, or permanently deleted earlier after
+confirmation. Expired and permanently deleted records remain stored but are
+not accessible through the application; there is no recovery tool or physical
+erasure in this version. Protect the database and backups.
+
+Entry is plain text only: images, OCR, formula rendering, online testing,
+automatic grading, and PDF export are not available yet. Each account sees only
+its own mistakes; family sharing is not implemented.
 
 The current administration page contains only shared catalog and service
 status information. Frontend route restrictions do not protect server-side

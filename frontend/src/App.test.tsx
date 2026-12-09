@@ -25,6 +25,7 @@ function mockServer(initiallySignedIn: boolean, role: Account['role'] = account.
     const path = String(input)
     if (path === '/api/health') return new Response('{"status":"ok"}')
     if (path === '/api/catalog') return catalogResponse()
+    if (path.startsWith('/api/mistakes?')) return new Response('[]')
     if (path === '/api/auth/session') {
       return signedIn
         ? new Response(JSON.stringify({ ...account, role }))
@@ -214,7 +215,8 @@ it.each(['/practice', '/admin'])('browses grade subjects in %s', async (path) =>
   expect(screen.queryByRole('button', { name: 'Chemistry' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Physics' }))
   expect(await screen.findByText('Grade 8: Physics')).toBeTruthy()
-  expect(screen.getByText('Question functionality is not available yet.')).toBeTruthy()
+  if (path === '/admin') expect(screen.getByText('Question functionality is not available yet.')).toBeTruthy()
+  else expect(await screen.findByText('No mistakes in this subject yet.')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Grade 1' }))
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Physics' })).toBeNull())
   expect(screen.getByRole('button', { name: 'Mathematics' })).toBeTruthy()

@@ -10,7 +10,12 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.repositories.database import connect_initialized
-from app.services.auth import ABSOLUTE_SECONDS, IDLE_SECONDS
+from app.services.auth import (
+    ABSOLUTE_SECONDS,
+    IDLE_SECONDS,
+    NotAuthenticatedError,
+    validate_session,
+)
 
 ORIGIN = "http://127.0.0.1:5173"
 
@@ -134,6 +139,32 @@ def register(client: TestClient, email: str = "user@example.com") -> str:
     token = client.cookies.get("oopsbook_session")
     assert token
     return token
+
+
+@pytest.mark.parametrize("expiry", ["invalid", "revoked", "idle", "absolute"])
+def test_nonrenewing_session_identity(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, expiry: str
+) -> None:
+    now = [1_700_000_000.0]
+    monkeypatch.setattr("app.services.auth.current_time", lambda: now[0])
+    token = register(client)
+    now[0] += 60
+    assert validate_session(token) == 1
+    with closing(connect_initialized()) as connection:
+        assert connection.execute("SELECT last_activity FROM sessions").fetchone()[0] == now[0] - 60
+
+    if expiry == "invalid":
+        token = "invalid"
+    elif expiry == "revoked":
+        assert client.post("/api/auth/logout", json={}).status_code == 200
+    elif expiry == "idle":
+        now[0] += IDLE_SECONDS
+    else:
+        now[0] += ABSOLUTE_SECONDS
+        with closing(connect_initialized()) as connection, connection:
+            connection.execute("UPDATE sessions SET last_activity = ?", (now[0] - 1,))
+    with pytest.raises(NotAuthenticatedError):
+        validate_session(token)
 
 
 def test_session_cookie_digest_restart_and_isolation(client: TestClient) -> None:

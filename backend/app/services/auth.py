@@ -77,12 +77,14 @@ def session(token: str) -> tuple[dict[str, object], float]:
     return {"id": row[0], "email": row[1], "role": row[2]}, expires_at
 
 
-def validate_session(token: str) -> None:
+def validate_session(token: str) -> int:
     with transaction() as connection:
-        if not accounts.session_is_valid(
+        user_id = accounts.session_user_id(
             connection, session_hash(token), current_time(), IDLE_SECONDS, ABSOLUTE_SECONDS
-        ):
+        )
+        if user_id is None:
             raise NotAuthenticatedError
+        return user_id
 
 
 def logout(token: str) -> None:

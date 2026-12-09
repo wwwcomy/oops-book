@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { authRequest, isNotAuthenticated, readSession } from './auth-api'
 import { readCatalog } from './catalog-api'
 import type { Catalog, SubjectCode } from './catalog-api'
+import { MistakeList } from './MistakeList'
+import { RecycleBin } from './RecycleBin'
 
 type Props = {
   area: 'practice' | 'admin'
@@ -45,6 +47,7 @@ export function CatalogBrowser({ area, onSignedOut, onSessionError }: Props) {
   const [grade, setGrade] = useState<number | null>(null)
   const [subject, setSubject] = useState<SubjectCode | null>(null)
   const [pending, setPending] = useState(false)
+  const [binOpen, setBinOpen] = useState(false)
   const selectionRequest = useRef<AbortController | null>(null)
 
   useEffect(() => {
@@ -106,6 +109,10 @@ export function CatalogBrowser({ area, onSignedOut, onSessionError }: Props) {
   const choicesStyle = { display: 'flex', flexWrap: 'wrap' as const, gap: '0.5rem' }
   return (
     <section aria-label={t('grades')}>
+      {area === 'practice' && <Button variant="outline" disabled={pending} onClick={() => void select(() => setBinOpen(!binOpen))}>
+        {t(binOpen ? 'backToCatalog' : 'recycleBin')}
+      </Button>}
+      {binOpen ? <RecycleBin onSignedOut={onSignedOut} /> : <>
       <h2>{t('grades')}</h2>
       <div style={choicesStyle}>
         {state.catalog.grades.map((item) => (
@@ -135,9 +142,12 @@ export function CatalogBrowser({ area, onSignedOut, onSessionError }: Props) {
       {selectedGrade && subject && (
         <div>
           <p>{t('selectedSubject', { number: selectedGrade.number, subject: t(`subjectsByCode.${subject}`) })}</p>
-          <p>{t('questionsUnavailable')}</p>
+          {area === 'admin'
+            ? <p>{t('questionsUnavailable')}</p>
+            : <MistakeList key={`${selectedGrade.number}-${subject}`} catalog={state.catalog} grade={selectedGrade.number} subject={subject} onSignedOut={onSignedOut} select={select} onClassificationChange={(number, code) => { setGrade(number); setSubject(code) }} />}
         </div>
       )}
+      </>}
     </section>
   )
 }

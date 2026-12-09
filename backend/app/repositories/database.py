@@ -48,6 +48,37 @@ def initialize_catalog(connection: sqlite3.Connection) -> None:
         )
 
 
+def initialize_mistakes(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        """
+        CREATE TABLE mistakes (
+            id INTEGER PRIMARY KEY,
+            owner_id INTEGER NOT NULL REFERENCES users(id),
+            grade_number INTEGER NOT NULL,
+            subject_code TEXT NOT NULL,
+            question_type TEXT NOT NULL CHECK (question_type IN (
+                'single-choice', 'multiple-choice', 'true-false', 'fill-blank',
+                'short-answer', 'translation', 'correction'
+            )),
+            question TEXT NOT NULL CHECK (length(trim(question)) > 0),
+            content TEXT NOT NULL,
+            explanation TEXT,
+            source TEXT,
+            status TEXT NOT NULL CHECK (status IN ('active', 'recycled', 'permanent')),
+            deleted_at REAL,
+            FOREIGN KEY (grade_number, subject_code)
+                REFERENCES grade_subjects(grade_number, subject_code),
+            CHECK ((status = 'active' AND deleted_at IS NULL)
+                OR (status IN ('recycled', 'permanent') AND deleted_at IS NOT NULL))
+        )
+        """
+    )
+    connection.execute(
+        "CREATE INDEX mistakes_owner_status_classification "
+        "ON mistakes(owner_id, status, grade_number, subject_code)"
+    )
+
+
 def connect_initialized() -> sqlite3.Connection:
     connection = connect()
     try:
@@ -80,7 +111,11 @@ def connect_initialized() -> sqlite3.Connection:
         if version == 1:
             initialize_catalog(connection)
             connection.execute("PRAGMA user_version = 2")
-        elif version != 2:
+            version = 2
+        if version == 2:
+            initialize_mistakes(connection)
+            connection.execute("PRAGMA user_version = 3")
+        elif version != 3:
             raise RuntimeError(f"Unsupported database schema version: {version}")
         connection.commit()
         return connection

@@ -40,13 +40,14 @@ def create_session(
     )
 
 
-def session_is_valid(
+def session_user_id(
     connection: sqlite3.Connection, token_hash: str, now: float, idle: int, absolute: int
-) -> bool:
-    return connection.execute(
-        "SELECT 1 FROM sessions WHERE token_hash = ? AND last_activity > ? AND created_at > ?",
+) -> int | None:
+    row = connection.execute(
+        "SELECT user_id FROM sessions WHERE token_hash = ? AND last_activity > ? AND created_at > ?",
         (token_hash, now - idle, now - absolute),
-    ).fetchone() is not None
+    ).fetchone()
+    return row[0] if row is not None else None
 
 
 def renew_session(
