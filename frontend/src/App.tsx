@@ -21,7 +21,7 @@ type AreaProps = {
   onSessionError: () => void
 }
 
-function Practice({ onLogout, onSignedOut, onSessionError }: AreaProps) {
+function Practice({ onLogout, onSignedOut, onSessionError, isAdministrator }: AreaProps & { isAdministrator: boolean }) {
   const { t } = useTranslation()
 
   return (
@@ -29,9 +29,11 @@ function Practice({ onLogout, onSignedOut, onSessionError }: AreaProps) {
       <h1>{t('practice')}</h1>
       <CatalogBrowser area="practice" onSignedOut={onSignedOut} onSessionError={onSessionError} />
       <HealthStatus />
-      <Button asChild>
-        <Link to="/admin">{t('management')}</Link>
-      </Button>
+      {isAdministrator && (
+        <Button asChild>
+          <Link to="/admin">{t('management')}</Link>
+        </Button>
+      )}
       <Button onClick={onLogout}>{t('logout')}</Button>
     </main>
   )
@@ -56,6 +58,7 @@ export default function App() {
   const location = useLocation()
   const navigate = useNavigate()
   const [session, setSession] = useState<SessionState>({ status: 'checking' })
+  const [checkedPath, setCheckedPath] = useState<string | null>(null)
   const [retry, setRetry] = useState(0)
   const [logoutError, setLogoutError] = useState(false)
   const onSignedOut = useCallback(() => setSession({ status: 'signed-out' }), [])
@@ -70,9 +73,13 @@ export default function App() {
         const account = await readSession(response)
         if (!controller.signal.aborted) {
           setSession(account === null ? { status: 'signed-out' } : { status: 'signed-in', account })
+          setCheckedPath(location.pathname)
         }
       } catch {
-        if (!controller.signal.aborted) setSession({ status: 'error' })
+        if (!controller.signal.aborted) {
+          setSession({ status: 'error' })
+          setCheckedPath(location.pathname)
+        }
       }
     }
     void checkSession()
@@ -100,7 +107,7 @@ export default function App() {
     navigate('/practice', { replace: true })
   }
 
-  if (session.status === 'checking') {
+  if (session.status === 'checking' || checkedPath !== location.pathname) {
     return <main><p role="status">{t('checkingSession')}</p></main>
   }
   if (session.status === 'error') {
@@ -125,8 +132,10 @@ export default function App() {
       {logoutError && <p role="alert">{t('logoutError')}</p>}
       <Routes>
         <Route path="/" element={<Navigate to="/practice" replace />} />
-        <Route path="/practice" element={<Practice onLogout={() => void logout()} onSignedOut={onSignedOut} onSessionError={onSessionError} />} />
-        <Route path="/admin" element={<Admin onLogout={() => void logout()} onSignedOut={onSignedOut} onSessionError={onSessionError} />} />
+        <Route path="/practice" element={<Practice onLogout={() => void logout()} onSignedOut={onSignedOut} onSessionError={onSessionError} isAdministrator={session.account.role === 'administrator'} />} />
+        <Route path="/admin" element={session.account.role === 'administrator'
+          ? <Admin onLogout={() => void logout()} onSignedOut={onSignedOut} onSessionError={onSessionError} />
+          : <main><p role="alert">{t('accessDenied')}</p><Link to="/practice">{t('practice')}</Link></main>} />
         <Route path="*" element={<Navigate to="/practice" replace />} />
       </Routes>
     </>

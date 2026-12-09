@@ -56,12 +56,13 @@ catalog modification operations in this change.
 - **THEN** the system rejects the request without returning the catalog
 
 ### Requirement: Browse catalog in both application areas
-The application SHALL allow signed-in users to browse the same catalog from
-both the practice and management areas. On initial entry, no grade SHALL be
-selected; selecting a grade SHALL display its associated subjects.
+The application SHALL allow signed-in users to browse the catalog in the
+practice area and administrators to browse the same catalog in the
+administration area. On initial entry, no grade SHALL be selected; selecting a
+grade SHALL display its associated subjects.
 
 #### Scenario: First entry
-- **WHEN** a signed-in user opens either area
+- **WHEN** a signed-in user opens an area they are authorized to access
 - **THEN** grades 1 through 12 are displayed and no grade or subject is selected
 
 #### Scenario: Select a grade

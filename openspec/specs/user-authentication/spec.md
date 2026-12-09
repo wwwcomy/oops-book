@@ -73,8 +73,8 @@ sessions SHALL NOT be renewed.
 ### Requirement: Account roles
 The system SHALL record one of parent, student, or administrator for each
 account. Public registration SHALL NOT assign the administrator role.
-Roles SHALL NOT grant cross-account access or administrator-only application
-features in this change.
+The administrator role SHALL permit access to the administration interface.
+Roles SHALL NOT by themselves grant cross-account access.
 
 #### Scenario: Attempt administrator registration
 - **WHEN** a visitor submits administrator as the registration role

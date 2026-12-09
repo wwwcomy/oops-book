@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { useLayoutEffect } from 'react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
 import App from './App'
+import type { Account } from './auth-api'
 
-const account = { id: 1, email: 'user@example.com', role: 'student' }
+const account: Account = { id: 1, email: 'user@example.com', role: 'administrator' }
 
 function catalogResponse() {
   const grades = Array.from({ length: 12 }, (_, index) => {
@@ -17,7 +19,7 @@ function catalogResponse() {
   return new Response(JSON.stringify({ grades }))
 }
 
-function mockServer(initiallySignedIn: boolean) {
+function mockServer(initiallySignedIn: boolean, role: Account['role'] = account.role) {
   let signedIn = initiallySignedIn
   const fetchMock = vi.fn(async (input: RequestInfo | URL, _options?: RequestInit) => {
     const path = String(input)
@@ -25,7 +27,7 @@ function mockServer(initiallySignedIn: boolean) {
     if (path === '/api/catalog') return catalogResponse()
     if (path === '/api/auth/session') {
       return signedIn
-        ? new Response(JSON.stringify(account))
+        ? new Response(JSON.stringify({ ...account, role }))
         : new Response('{"detail":"Not authenticated"}', { status: 401 })
     }
     if (path === '/api/auth/register' || path === '/api/auth/login') {
@@ -52,6 +54,22 @@ it.each(['/practice', '/admin'])('directs unauthenticated %s access to login', a
   expect(await screen.findByRole('heading', { name: 'Log in' })).toBeTruthy()
   expect(screen.queryByRole('heading', { name: 'Practice' })).toBeNull()
   expect(screen.queryByRole('heading', { name: 'Management' })).toBeNull()
+})
+
+it.each(['parent', 'student'] as const)('denies %s direct access to administration', async (role) => {
+  const server = mockServer(true, role)
+  renderAt('/admin')
+  expect((await screen.findByRole('alert')).textContent).toBe('You do not have permission to access the administration area.')
+  expect(screen.queryByRole('heading', { name: 'Management' })).toBeNull()
+  expect(server.mock.calls.some(([url]) => url === '/api/catalog')).toBe(false)
+})
+
+it.each(['parent', 'student', 'administrator'] as const)('shows practice navigation appropriate for %s', async (role) => {
+  mockServer(true, role)
+  renderAt('/practice')
+  expect(await screen.findByRole('heading', { name: 'Practice' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Grade 1' })).toBeTruthy()
+  expect(Boolean(screen.queryByRole('link', { name: 'Management' }))).toBe(role === 'administrator')
 })
 
 it('registers and automatically enters the practice area', async () => {
@@ -86,6 +104,8 @@ it('restores a session and renews it when navigating between areas', async () =>
   })
   expect(await screen.findByRole('button', { name: 'Grade 1' })).toBeTruthy()
   expect(screen.getByText('Select a grade to see its subjects.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('link', { name: 'Practice' }))
+  expect(await screen.findByRole('heading', { name: 'Practice' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
   expect(await screen.findByRole('heading', { name: 'Log in' })).toBeTruthy()
 })
@@ -104,6 +124,56 @@ it('returns to login when a session expires during navigation', async () => {
   fireEvent.click(await screen.findByRole('link', { name: 'Management' }))
   expect(await screen.findByRole('heading', { name: 'Log in' })).toBeTruthy()
   expect(screen.queryByRole('heading', { name: 'Management' })).toBeNull()
+})
+
+it('does not render administration with a stale role while navigation is being checked', async () => {
+  const server = mockServer(true)
+  const original = server.getMockImplementation()
+  let resolveSession: (response: Response) => void = () => { throw new Error('Request not started') }
+  const pending = new Promise<Response>((resolve) => { resolveSession = resolve })
+  let sessionCalls = 0
+  server.mockImplementation(async (input, options) => {
+    if (String(input) === '/api/auth/session' && ++sessionCalls === 2) return pending
+    if (!original) throw new Error('Missing mock implementation')
+    return original(input, options)
+  })
+  const snapshots: string[] = []
+  function RouteSnapshot() {
+    const location = useLocation()
+    useLayoutEffect(() => {
+      if (location.pathname === '/admin') snapshots.push(document.body.textContent ?? '')
+    }, [location.pathname])
+    return null
+  }
+  render(<MemoryRouter initialEntries={['/practice']}><App /><RouteSnapshot /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('link', { name: 'Management' }))
+  expect(snapshots).toHaveLength(1)
+  expect(snapshots[0]).toContain('Checking your session...')
+  expect(screen.queryByRole('heading', { name: 'Management' })).toBeNull()
+  await act(async () => resolveSession(new Response(JSON.stringify({ ...account, role: 'parent' }))))
+  expect((await screen.findByRole('alert')).textContent).toContain('You do not have permission')
+  expect(screen.queryByRole('heading', { name: 'Management' })).toBeNull()
+})
+
+it.each([
+  () => Promise.reject(new TypeError('Network error')),
+  () => Promise.resolve(new Response('bad response', { status: 401 })),
+  () => Promise.resolve(new Response('{"id":1}')),
+  () => Promise.resolve(new Response('', { status: 503 })),
+])('shows an error instead of administration when navigation session check fails', async (failure) => {
+  const server = mockServer(true)
+  const original = server.getMockImplementation()
+  let sessionCalls = 0
+  server.mockImplementation(async (input, options) => {
+    if (String(input) === '/api/auth/session' && ++sessionCalls > 1) return failure()
+    if (!original) throw new Error('Missing mock implementation')
+    return original(input, options)
+  })
+  renderAt('/practice')
+  fireEvent.click(await screen.findByRole('link', { name: 'Management' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Your session could not be checked. Please try again.')
+  expect(screen.queryByRole('heading', { name: 'Management' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Log in' })).toBeNull()
 })
 
 it.each([

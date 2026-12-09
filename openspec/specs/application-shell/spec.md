@@ -8,12 +8,22 @@ Provide a minimal English-language application shell that separates student prac
 
 ### Requirement: Separate application entry points
 The application SHALL provide distinct entry points for the practice interface
-and the management interface within one application. Both entry points SHALL
-require an authenticated session.
+and the system administration interface within one application. Both entry
+points SHALL require an authenticated session. The administration interface
+SHALL be available only to accounts with the administrator role.
 
 #### Scenario: Open either entry point
-- **WHEN** a signed-in user opens the practice or management entry point directly
-- **THEN** the application displays the corresponding interface with grade and subject catalog browsing and navigation to the other entry point
+- **WHEN** a signed-in account opens an entry point it is authorized to access
+- **THEN** the application displays the corresponding interface with grade and subject catalog browsing
+- **AND** an administrator can navigate between the two entry points
+
+#### Scenario: Ordinary account uses practice
+- **WHEN** a signed-in parent or student opens the practice interface
+- **THEN** the application displays the practice interface without an administration navigation entry
+
+#### Scenario: Ordinary account visits administration
+- **WHEN** a signed-in parent or student opens the administration entry point directly
+- **THEN** the application displays an access-denied message instead of administration content
 
 #### Scenario: Open either entry point without a session
 - **WHEN** an unauthenticated user opens the practice or management entry point directly

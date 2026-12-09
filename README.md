@@ -89,7 +89,7 @@ backups private.
 
 ### Catalog API
 
-`GET /api/catalog` requires a valid session cookie and returns a JSON object
+`GET /api/catalog` requires a valid session cookie for any account role and returns a JSON object
 with a `grades` array ordered by grade number. Each grade has a `number` and a
 `subjects` array of stable subject codes, for example
 `{"number":1,"subjects":["chinese","english","math"]}`. The catalog is shared
@@ -100,8 +100,8 @@ the frontend uses the protected session endpoint for renewal.
 ### Local account operations
 
 Only a trusted person with access to the server and configured database can
-run these commands. The administrator role does not currently grant extra
-application permissions or access to other accounts.
+run these commands. The administrator role permits access to the system
+administration interface but does not grant access to other accounts' data.
 
 From `backend/`, using the same `OOPSBOOK_DATABASE_PATH` as the service:
 
@@ -137,10 +137,17 @@ npm run build
 ```
 
 Start the backend separately using the command above. During development, Vite
-proxies `/api` requests to `http://127.0.0.1:8000`. Both signed-in entry pages
-display whether the backend service responds. An unavailable backend prevents
-the application from confirming the login session. Health status does not
-check the database.
+proxies `/api` requests to `http://127.0.0.1:8000`. All signed-in roles can
+use `/practice`. Only administrators can enter `/admin`; parents and students
+who visit it directly see an access-denied message. Administrators can use
+both areas. Both entry pages display whether the backend service responds. An
+unavailable backend prevents the application from confirming the login
+session. Health status does not check the database.
+
+The current administration page contains only shared catalog and service
+status information. Frontend route restrictions do not protect server-side
+operations; any future privileged API must enforce administrator authorization
+on the server.
 
 ## Local-network HTTPS deployment
 
@@ -189,8 +196,9 @@ network; allow the chosen port only on the intended local network.
 
 5. Run `caddy run --config /path/to/Caddyfile --adapter caddyfile` and open the
    same configured HTTPS origin on a client that trusts the certificate.
-   Verify registration, login, and both entry points. Do not bypass certificate
-   warnings or use plain HTTP on the LAN.
+   Verify registration, login, practice access, and administrator access to
+   the administration entry point. Do not bypass certificate warnings or use
+   plain HTTP on the LAN.
 
 The origin controls CSRF checks and Secure cookies; it must exactly match the
 URL in the browser, including scheme and port. The backend remains accessible

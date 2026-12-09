@@ -11,6 +11,7 @@ void i18n.use(initReactI18next).init({
         practice: 'Practice',
         practicePlaceholder: 'The practice area is coming soon.',
         management: 'Management',
+        accessDenied: 'You do not have permission to access the administration area.',
         grades: 'Grades',
         subjects: 'Subjects',
         grade: 'Grade {{number}}',
